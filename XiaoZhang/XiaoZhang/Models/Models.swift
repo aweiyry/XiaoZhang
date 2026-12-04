@@ -217,6 +217,19 @@ final class Txn {
     /// 只是不会加减任何账户的余额——补录历史账单时用得上。
     var countsInBalance: Bool = true
 
+    /// 优惠金额：一笔消费省下的钱，纯记录，不改余额也不改统计。
+    /// 例如原价 100、优惠 20，金额还是记 100，这里存 20。
+    var discount: Double = 0
+
+    /// 付款状态：false 表示「未付款」（赊账、先消费后还）。
+    /// 未付款的钱还没从账户出去，所以不动余额，但消费已发生、照常计入收支统计。
+    var isPaid: Bool = true
+
+    /// 是否计入收支统计。
+    /// 关掉后这笔账照常影响账户余额，但不再进入统计页 / 首页本月收支 /
+    /// 月视图收支这些口径——内部转账、冲抵等不具统计意义的账用得上。
+    var countsInStats: Bool = true
+
     // 报销（见 Extras.swift 的 ReimburseState）
     var reimburseRaw: String = "none"
     /// 报给谁 / 哪个项目
@@ -247,6 +260,9 @@ final class Txn {
         self.isDeleted = false
         self.deletedAt = nil
         self.countsInBalance = true
+        self.discount = 0
+        self.isPaid = true
+        self.countsInStats = true
     }
 
     var kind: TxnKind { TxnKind(rawValue: kindRaw) ?? .expense }
@@ -274,6 +290,12 @@ final class Txn {
     /// 统计时这条流水算不算某个口径
     func fallsIn(_ bucket: TxnKind) -> Bool {
         bucket == .income ? countsAsIncome : kind == bucket
+    }
+
+    /// 这条账会不会真的加减账户余额：
+    /// 既要「计入余额」，又要「已付款」——未付款的赊账钱还没出去，不动余额。
+    var affectsBalance: Bool {
+        countsInBalance && isPaid
     }
 }
 

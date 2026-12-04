@@ -526,7 +526,7 @@ struct AccountFormView: View {
     private var currentBalance: Double {
         guard let account = editingAccount else { return Double(balanceText) ?? 0 }
         var value = account.initialBalance
-        for txn in txns where txn.countsInBalance {
+        for txn in txns where txn.affectsBalance {
             switch txn.kind {
             case .income, .refund:
                 if txn.accountID == account.id { value += txn.amount }

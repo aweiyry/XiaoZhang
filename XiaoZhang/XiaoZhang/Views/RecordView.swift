@@ -10,6 +10,7 @@ struct RecordView: View {
     @Query private var accounts: [Account]
     @Query private var categories: [Category]
     @Query private var tags: [Tag]
+    @Query(filter: #Predicate<Txn> { !$0.isDeleted }) private var allTxns: [Txn]
 
     /// 0 支出 / 1 收入 / 2 转账 / 3 借贷
     @State private var tabIndex: Int = 0
@@ -31,6 +32,14 @@ struct RecordView: View {
     @State private var hint: String?
     @State private var flash: String?
     @State private var saveError: String?
+
+    // 优惠 / 付款 / 计收支 三个元信息
+    @State private var discountText = ""
+    @State private var showDiscountInput = false
+    @State private var discountInput = ""
+    @State private var isPaid = true
+    @State private var countsInStats = true
+    @State private var showRefund = false
 
     /// 由快捷指令识别后传入的预填数据，手动记账时为 nil
     private let prefill: ParsedPayment?
@@ -87,6 +96,15 @@ struct RecordView: View {
 
     private var selectedTags: [Tag] {
         tags.filter { selectedTagIDs.contains($0.id) }
+    }
+
+    /// 优惠金额（元）
+    private var discountValue: Double { Double(discountText) ?? 0 }
+
+    /// 编辑已有支出时，这笔账已经退回来的总额
+    private var refundedAlready: Double {
+        guard let editing, editing.kind == .expense else { return 0 }
+        return allTxns.filter { $0.refundOfID == editing.id }.reduce(0) { $0 + $1.amount }
     }
 
     /// 底部标签 chip 的文案
@@ -189,9 +207,19 @@ struct RecordView: View {
                 amountText = value
             }
         }
+        .sheet(isPresented: $showDiscountInput) {
+            AmountInputSheet(text: $discountInput) { value in
+                discountText = value
+            }
+        }
         .sheet(isPresented: $showTagPicker) {
             TagPickerView(initialSelection: selectedTagIDs) { ids in
                 selectedTagIDs = ids
+            }
+        }
+        .fullScreenCover(isPresented: $showRefund) {
+            if let editing, editing.kind == .expense {
+                RefundView(source: editing)
             }
         }
         .alert(
@@ -522,15 +550,43 @@ struct RecordView: View {
             TagChip(title: "自己")
             TagChip(title: tagChipTitle) { showTagPicker = true }
             TagChip(title: "无商家") { hint = "商家" }
-            TagChip(title: "无优惠") { hint = "优惠" }
+            if kind != .transfer {
+                TagChip(title: discountChipTitle, highlighted: discountValue > 0) { discountTapped() }
+            }
             TagChip(title: "人民币")
             TagChip(title: "非报销")
-            TagChip(title: "无退款")
-            TagChip(title: "已付款")
-            TagChip(title: "计入收支")
+            if kind == .expense {
+                TagChip(title: refundChipTitle, highlighted: refundedAlready > 0) { refundTapped() }
+            }
+            if kind != .transfer {
+                TagChip(title: isPaid ? "已付款" : "未付款", highlighted: !isPaid) { isPaid.toggle() }
+                TagChip(title: countsInStats ? "计入收支" : "不计收支", highlighted: !countsInStats) { countsInStats.toggle() }
+            }
             if prefill != nil {
                 TagChip(title: "截图识别", symbol: "wand.and.stars")
             }
+        }
+    }
+
+    private var discountChipTitle: String {
+        discountValue > 0 ? "优惠 \(discountValue.money)" : "无优惠"
+    }
+
+    private func discountTapped() {
+        discountInput = discountText
+        showDiscountInput = true
+    }
+
+    private var refundChipTitle: String {
+        refundedAlready > 0 ? "已退款 \(refundedAlready.money)" : "无退款"
+    }
+
+    private func refundTapped() {
+        // 只有编辑已有支出时才有退款对象；新建时先存好这笔再退
+        if let editing, editing.kind == .expense {
+            showRefund = true
+        } else {
+            hint = "保存后可退款"
         }
     }
 
@@ -778,6 +834,9 @@ struct RecordView: View {
         accountID = txn.accountID
         targetAccountID = txn.targetAccountID
         selectedTagIDs = txn.tagIDs
+        discountText = txn.discount > 0 ? String(format: "%.2f", txn.discount) : ""
+        isPaid = txn.isPaid
+        countsInStats = txn.countsInStats
 
         if let categoryID = txn.categoryID,
            let category = categories.first(where: { $0.id == categoryID }) {
@@ -825,6 +884,9 @@ struct RecordView: View {
         txn.targetAccountID = kind == .transfer ? targetAccountID : nil
         txn.categoryID = kind == .transfer ? nil : selectedCategoryID
         txn.setTagIDs(selectedTagIDs)
+        txn.discount = discountValue
+        txn.isPaid = isPaid
+        txn.countsInStats = countsInStats
         do {
             try context.save()
             return true
@@ -854,6 +916,9 @@ struct RecordView: View {
             categoryID: kind == .transfer ? nil : selectedCategoryID
         )
         txn.setTagIDs(selectedTagIDs)
+        txn.discount = discountValue
+        txn.isPaid = isPaid
+        txn.countsInStats = countsInStats
         context.insert(txn)
 
         do {

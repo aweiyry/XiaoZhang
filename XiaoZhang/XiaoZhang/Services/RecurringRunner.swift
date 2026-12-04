@@ -86,7 +86,7 @@ enum RecurringRunner {
     ) -> Double {
         let start = cal.startOfDay(for: day)
         var value = initial
-        for txn in txns where txn.countsInBalance && txn.date < start {
+        for txn in txns where txn.affectsBalance && txn.date < start {
             switch txn.kind {
             case .income, .refund:
                 if txn.accountID == accountID { value += txn.amount }

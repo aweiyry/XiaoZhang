@@ -180,7 +180,7 @@ struct StatDetailView: View {
         var buckets: [String: (amount: Double, count: Int, key: StatAggregate.Key)] = [:]
         var total = 0.0
 
-        for txn in allTxns where txn.fallsIn(kind) && interval?.contains(txn.date) == true {
+        for txn in allTxns where txn.countsInStats && txn.fallsIn(kind) && interval?.contains(txn.date) == true {
             total += txn.amount
             for key in lookup.keys(for: txn, dim: dim) {
                 var bucket = buckets[key.name] ?? (0, 0, key)
@@ -738,7 +738,7 @@ struct StatCategoryDetailView: View {
         var items: [Txn] = []
         var total = 0.0
 
-        for txn in allTxns where txn.fallsIn(kind) && interval?.contains(txn.date) == true {
+        for txn in allTxns where txn.countsInStats && txn.fallsIn(kind) && interval?.contains(txn.date) == true {
             guard lookup.keys(for: txn, dim: dim).contains(where: { $0.name == group.name }) else { continue }
             items.append(txn)
             total += txn.amount

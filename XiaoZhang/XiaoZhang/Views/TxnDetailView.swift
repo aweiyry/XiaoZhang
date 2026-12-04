@@ -245,6 +245,18 @@ struct TxnDetailView: View {
             row("类别", value: category?.name ?? "未分类")
             divider
             row("标签", value: pickedTags.isEmpty ? "无" : pickedTags.map(\.name).joined(separator: "、"))
+            if txn.discount > 0 {
+                divider
+                row("优惠", value: txn.discount.money)
+            }
+            if !txn.isPaid {
+                divider
+                row("付款状态", value: "未付款")
+            }
+            if !txn.countsInStats {
+                divider
+                row("收支统计", value: "不计入")
+            }
             if !txn.countsInBalance {
                 divider
                 row("账户余额", value: "不计入")
@@ -356,6 +368,28 @@ struct TxnDetailView: View {
             }
 
             Button {
+                togglePaid()
+            } label: {
+                actionLabel(
+                    txn.isPaid ? "改为未付款" : "改为已付款",
+                    symbol: "creditcard",
+                    tone: Theme.primary
+                )
+            }
+            .pressable()
+
+            Button {
+                toggleStats()
+            } label: {
+                actionLabel(
+                    txn.countsInStats ? "改为不计入收支统计" : "改为计入收支统计",
+                    symbol: "chart.pie",
+                    tone: Theme.primary
+                )
+            }
+            .pressable()
+
+            Button {
                 toggleBalance()
             } label: {
                 actionLabel(
@@ -454,6 +488,20 @@ struct TxnDetailView: View {
         flash(txn.countsInBalance ? "已改为计入余额" : "已改为不计入余额")
     }
 
+    /// 切换付款状态：未付款的钱不扣余额
+    private func togglePaid() {
+        txn.isPaid.toggle()
+        try? context.save()
+        flash(txn.isPaid ? "已改为已付款" : "已改为未付款")
+    }
+
+    /// 切换「计不计入收支统计」
+    private func toggleStats() {
+        txn.countsInStats.toggle()
+        try? context.save()
+        flash(txn.countsInStats ? "已改为计入收支统计" : "已改为不计入收支统计")
+    }
+
     // MARK: - 改金额
 
     private func beginAmountEdit() {
@@ -488,6 +536,9 @@ struct TxnDetailView: View {
         )
         copy.setTagIDs(txn.tagIDs)
         copy.countsInBalance = txn.countsInBalance
+        copy.discount = txn.discount
+        copy.isPaid = txn.isPaid
+        copy.countsInStats = txn.countsInStats
         context.insert(copy)
         try? context.save()
         flash("已复制到今天")

@@ -73,7 +73,7 @@ struct LedgerView: View {
 
             if interval?.contains(txn.date) == true {
                 data.monthItems.append(txn)
-                if txn.kind != .transfer {
+                if txn.kind != .transfer && txn.countsInStats {
                     let day = calendar.startOfDay(for: txn.date)
                     var current = totals[day] ?? (0, 0)
                     if txn.kind == .income || txn.kind == .refund {
@@ -90,7 +90,7 @@ struct LedgerView: View {
                 } else if sameDay {
                     // 转账不算收支，但「当天结余」里也不用它
                 }
-            } else if sameDay, txn.kind != .transfer {
+            } else if sameDay, txn.kind != .transfer, txn.countsInStats {
                 if txn.kind == .income || txn.kind == .refund { dayIncome += txn.amount }
                 else { dayExpense += txn.amount }
             }

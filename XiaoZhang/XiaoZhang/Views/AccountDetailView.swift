@@ -23,8 +23,8 @@ struct AccountDetailView: View {
 
     /// 一条流水对这个账户的增减
     private func delta(_ txn: Txn) -> Double {
-        // 不计入余额的流水只在列表里显示，不动余额
-        guard txn.countsInBalance else { return 0 }
+        // 不计入余额 / 未付款的流水只在列表里显示，不动余额
+        guard txn.affectsBalance else { return 0 }
         switch txn.kind {
         case .income, .refund:
             return txn.accountID == account.id ? txn.amount : 0
@@ -367,7 +367,7 @@ struct AccountDetailView: View {
             Spacer(minLength: 8)
 
             VStack(alignment: .trailing, spacing: 3) {
-                if txn.countsInBalance {
+                if txn.affectsBalance {
                     Text(signedText(change))
                         .font(.system(size: 12.5, weight: .medium))
                         .monospacedDigit()
@@ -380,7 +380,11 @@ struct AccountDetailView: View {
                         .foregroundStyle(Theme.textTertiary)
                 }
 
-                if !txn.countsInBalance {
+                if !txn.isPaid {
+                    Text("未付款")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(Color(hex: "#D98324"))
+                } else if !txn.countsInBalance {
                     Text("不计余额")
                         .font(.system(size: 9.5))
                         .foregroundStyle(Theme.textTertiary)

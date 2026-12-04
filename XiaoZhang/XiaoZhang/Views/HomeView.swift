@@ -44,6 +44,7 @@ struct HomeView: View {
         var expense = 0.0
         for txn in allTxns {
             guard interval?.contains(txn.date) == true else { continue }
+            guard txn.countsInStats else { continue }
             if txn.kind == .expense { expense += txn.amount }
             else if txn.kind == .income || txn.kind == .refund { income += txn.amount }
         }
@@ -449,10 +450,10 @@ struct HomeView: View {
                 Spacer()
 
                 let income = group.items
-                    .filter { $0.kind == .income || $0.kind == .refund }
+                    .filter { $0.countsInStats && ($0.kind == .income || $0.kind == .refund) }
                     .reduce(0) { $0 + $1.amount }
                 let expense = group.items
-                    .filter { $0.kind == .expense }
+                    .filter { $0.countsInStats && $0.kind == .expense }
                     .reduce(0) { $0 + $1.amount }
 
                 HStack(spacing: 10) {

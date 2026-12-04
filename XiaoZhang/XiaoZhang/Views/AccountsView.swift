@@ -30,7 +30,7 @@ struct AccountsView: View {
     private var balanceMap: [UUID: Double] {
         var map: [UUID: Double] = [:]
         for account in accounts { map[account.id] = account.initialBalance }
-        for txn in txns where txn.countsInBalance {
+        for txn in txns where txn.affectsBalance {
             switch txn.kind {
             case .income, .refund:
                 map[txn.accountID, default: 0] += txn.amount

@@ -77,6 +77,7 @@ struct StatsView: View {
         data.months = months
 
         for txn in allTxns {
+            guard txn.countsInStats else { continue }
             let isIncome = txn.fallsIn(.income)
             let isExpense = txn.kind == .expense
             guard isIncome || isExpense else { continue }

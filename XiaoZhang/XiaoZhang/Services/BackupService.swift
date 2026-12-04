@@ -84,6 +84,12 @@ struct BackupDocument: Codable {
         var reimbursedAt: Date?
         /// 可选：老备份里没有这个字段，缺省按「计入余额」处理
         var countsInBalance: Bool?
+        /// 可选：优惠金额，缺省 0
+        var discount: Double?
+        /// 可选：是否已付款，缺省 true
+        var isPaid: Bool?
+        /// 可选：是否计入收支统计，缺省 true
+        var countsInStats: Bool?
     }
 
     struct RecurringRow: Codable {
@@ -130,7 +136,7 @@ enum BackupService {
     static func makeDocument(context: ModelContext) -> BackupDocument {
         var doc = BackupDocument()
         doc.exportedAt = Date()
-        doc.appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.5"
+        doc.appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.6"
 
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
         doc.accounts = accounts.map { item in
@@ -208,7 +214,10 @@ enum BackupService {
                 reimburseRaw: item.reimburseRaw,
                 reimburseNote: item.reimburseNote,
                 reimbursedAt: item.reimbursedAt,
-                countsInBalance: item.countsInBalance
+                countsInBalance: item.countsInBalance,
+                discount: item.discount,
+                isPaid: item.isPaid,
+                countsInStats: item.countsInStats
             )
         }
 
@@ -459,6 +468,9 @@ enum BackupService {
             item.reimburseNote = row.reimburseNote
             item.reimbursedAt = row.reimbursedAt
             item.countsInBalance = row.countsInBalance ?? true
+            item.discount = row.discount ?? 0
+            item.isPaid = row.isPaid ?? true
+            item.countsInStats = row.countsInStats ?? true
             context.insert(item)
             result.txns += 1
         }
