@@ -10,6 +10,8 @@ struct RefundView: View {
     let source: Txn?
 
     @Query private var accounts: [Account]
+    /// 已经退过多少要算出来，否则同一笔支出能反复退全额
+    @Query(filter: #Predicate<Txn> { !$0.isDeleted }) private var txns: [Txn]
 
     @State private var amountText = ""
     @State private var accountID: UUID?
@@ -21,6 +23,7 @@ struct RefundView: View {
     @State private var amountInput = ""
     @State private var showNote = false
     @State private var hint: String?
+    @State private var saveError: String?
 
     private enum PickerKind: String, Identifiable {
         case date, time
@@ -33,7 +36,24 @@ struct RefundView: View {
 
     private var amountValue: Double { Double(amountText) ?? 0 }
     private var amountDisplay: String { amountText.isEmpty ? "0.00" : amountText }
-    private var canSave: Bool { amountValue > 0 && accountID != nil }
+
+    /// 这笔支出已经退回来的总额
+    private var refundedAlready: Double {
+        guard let source else { return 0 }
+        return txns.filter { $0.refundOfID == source.id }.reduce(0) { $0 + $1.amount }
+    }
+
+    /// 还能退多少：原额减去已退，退超了就不让存
+    private var refundable: Double {
+        guard let source else { return .greatestFiniteMagnitude }
+        return max(source.amount - refundedAlready, 0)
+    }
+
+    private var overLimit: Bool {
+        source != nil && amountValue > refundable + 0.005
+    }
+
+    private var canSave: Bool { amountValue > 0 && accountID != nil && !overLimit }
 
     private var accountName: String {
         sortedAccounts.first { $0.id == accountID }?.name ?? "选择账户"
@@ -63,6 +83,13 @@ struct RefundView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+
+                if source != nil {
+                    Text(limitText)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(overLimit ? Theme.expense : Theme.textTertiary)
+                        .padding(.top, 3)
+                }
             }
             .frame(maxWidth: .infinity)
             .padding(.top, 14)
@@ -99,6 +126,15 @@ struct RefundView: View {
             Button("知道了", role: .cancel) { hint = nil }
         } message: { title in
             Text("「\(title)」下一版补上。")
+        }
+        .alert(
+            "保存失败",
+            isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } }),
+            presenting: saveError
+        ) { _ in
+            Button("知道了", role: .cancel) { saveError = nil }
+        } message: { text in
+            Text(text)
         }
     }
 
@@ -385,9 +421,20 @@ struct RefundView: View {
         guard accountID == nil else { return }
         accountID = source?.accountID ?? sortedAccounts.first?.id
         if let source {
-            amountText = String(format: "%.2f", source.amount)
+            // 预填「还能退多少」，不是原始全额——同一笔支出退第二次时不会又填一次原额
+            amountText = refundable > 0 ? String(format: "%.2f", refundable) : ""
             note = source.note
         }
+    }
+
+    /// 金额下方那行提示
+    private var limitText: String {
+        if refundedAlready > 0 {
+            return overLimit
+                ? "超过可退金额，最多还能退 \(refundable.money)"
+                : "最多可退 \(refundable.money)（已退 \(refundedAlready.money)）"
+        }
+        return overLimit ? "超过原支出，最多可退 \(refundable.money)" : "最多可退 \(refundable.money)"
     }
 
     private func save() {
@@ -402,8 +449,19 @@ struct RefundView: View {
             categoryID: source?.categoryID,
             refundOfID: source?.id
         )
+        // 原支出不计入余额时，退款也不能单方面往账户里加钱
+        if let source {
+            refund.countsInBalance = source.countsInBalance
+        }
         context.insert(refund)
-        try? context.save()
-        dismiss()
+
+        do {
+            try context.save()
+            dismiss()
+        } catch {
+            // 存不进去就把这条撤掉，别留一条只在内存里的假账
+            context.delete(refund)
+            saveError = "这笔退款没有写进账本：\(error.localizedDescription)"
+        }
     }
 }

@@ -754,19 +754,27 @@ struct ImportView: View {
         Task { @MainActor in
             // 先让遮罩画出来，再开始写库
             try? await Task.sleep(nanoseconds: 60_000_000)
-            let result = await ImportRunner.run(
-                document: doc,
-                plan: plan,
-                context: context,
-                accounts: accounts,
-                categories: categories,
-                existing: allTxns
-            ) { value in
-                progress = value
-            }
-            isImporting = false
-            withAnimation(.easeOut(duration: 0.2)) {
-                outcome = result
+            do {
+                let result = try await ImportRunner.run(
+                    document: doc,
+                    plan: plan,
+                    context: context,
+                    accounts: accounts,
+                    categories: categories,
+                    existing: allTxns
+                ) { value in
+                    progress = value
+                }
+                isImporting = false
+                withAnimation(.easeOut(duration: 0.2)) {
+                    outcome = result
+                }
+            } catch {
+                // 存不进去就当整批没发生，别让界面报「共写入 N 笔」
+                context.rollback()
+                isImporting = false
+                progress = 0
+                errorText = "写入失败，账本没有改动：\(error.localizedDescription)"
             }
         }
     }

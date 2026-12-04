@@ -64,9 +64,27 @@ struct AccountsView: View {
             .reduce(0) { $0 + max(-(balances[$1.id] ?? $1.initialBalance), 0) }
     }
 
-    /// 关掉「计入净资产」的账户不算进封面数字
+    /// 关掉「计入净资产」的账户不算进封面数字；
+    /// 外币账户也不算——没有汇率就没法换算，硬加只是把面额拼在一起。
     private var countedAccounts: [Account] {
-        accounts.filter { !$0.isArchived && $0.includeInAssets }
+        accounts.filter { !$0.isArchived && $0.includeInAssets && $0.currency == Self.mainCurrency }
+    }
+
+    /// 计入净资产、但是外币的账户：单独提示「未计入」
+    private var foreignAccounts: [Account] {
+        accounts.filter { !$0.isArchived && $0.includeInAssets && $0.currency != Self.mainCurrency }
+    }
+
+    /// 净资产的主币种
+    static let mainCurrency = "人民币"
+
+    /// 封面下方那行说明
+    private var foreignNote: String {
+        let names = foreignAccounts.prefix(3)
+            .map { "\($0.name)（\($0.currency)）" }
+            .joined(separator: "、")
+        let more = foreignAccounts.count > 3 ? " 等 \(foreignAccounts.count) 个" : ""
+        return "净资产只算人民币账户，\(names)\(more)未计入"
     }
 
     private var activeAccounts: [Account] {
@@ -84,6 +102,15 @@ struct AccountsView: View {
             ScrollView {
                 VStack(spacing: 10) {
                     coverCard(balances)
+
+                    if !foreignAccounts.isEmpty {
+                        Text(foreignNote)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Theme.textTertiary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, Theme.cardMarginList)
+                            .padding(.top, -4)
+                    }
 
                     ForEach(groups(balances)) { group in
                         accountGroup(group, balances)
@@ -274,10 +301,23 @@ struct AccountsView: View {
                 RoundIcon(symbol: account.iconName, colorHex: account.colorHex, size: 30)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(account.name)
-                        .font(.system(size: 14))
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text(account.name)
+                            .font(.system(size: 14))
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(1)
+
+                        // 外币账户标出来，免得跟人民币余额混着看
+                        if account.currency != Self.mainCurrency {
+                            Text(account.currency)
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundStyle(Theme.textSecondary)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background(Theme.chip)
+                                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        }
+                    }
 
                     if let sub {
                         Text(sub)

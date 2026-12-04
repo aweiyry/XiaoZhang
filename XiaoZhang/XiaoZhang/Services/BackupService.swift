@@ -130,7 +130,7 @@ enum BackupService {
     static func makeDocument(context: ModelContext) -> BackupDocument {
         var doc = BackupDocument()
         doc.exportedAt = Date()
-        doc.appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.3"
+        doc.appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.4"
 
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
         doc.accounts = accounts.map { item in
@@ -350,10 +350,23 @@ enum BackupService {
 
     @discardableResult
     static func restore(_ doc: BackupDocument, mode: Mode, context: ModelContext) throws -> Result {
+        do {
+            return try apply(doc, mode: mode, context: context)
+        } catch {
+            // 删除和写入必须在一次提交里完成。中途失败就把整批改动丢掉：
+            // 删掉的、加上的都回滚，磁盘上还是恢复前的账本，
+            // 界面这才有资格说「恢复失败，数据未改动」。
+            context.rollback()
+            throw error
+        }
+    }
+
+    private static func apply(_ doc: BackupDocument, mode: Mode, context: ModelContext) throws -> Result {
         var result = Result()
 
         if mode == .replace {
-            // 先删流水，再删挂在它上面的东西，最后删账户/分类
+            // 先删流水，再删挂在它上面的东西，最后删账户/分类。
+            // 这里**故意不 save**：留到最后和写入一起提交，中途出错能整批回滚。
             for item in (try? context.fetch(FetchDescriptor<Txn>())) ?? [] { context.delete(item) }
             for item in (try? context.fetch(FetchDescriptor<RecurringRule>())) ?? [] { context.delete(item) }
             for item in (try? context.fetch(FetchDescriptor<Debt>())) ?? [] { context.delete(item) }
@@ -361,16 +374,16 @@ enum BackupService {
             for item in (try? context.fetch(FetchDescriptor<TagGroup>())) ?? [] { context.delete(item) }
             for item in (try? context.fetch(FetchDescriptor<Category>())) ?? [] { context.delete(item) }
             for item in (try? context.fetch(FetchDescriptor<Account>())) ?? [] { context.delete(item) }
-            try context.save()
         }
 
-        let existingAccounts = Set(((try? context.fetch(FetchDescriptor<Account>())) ?? []).map(\.id))
-        let existingCategories = Set(((try? context.fetch(FetchDescriptor<Category>())) ?? []).map(\.id))
-        let existingGroups = Set(((try? context.fetch(FetchDescriptor<TagGroup>())) ?? []).map(\.id))
-        let existingTags = Set(((try? context.fetch(FetchDescriptor<Tag>())) ?? []).map(\.id))
-        let existingTxns = Set(((try? context.fetch(FetchDescriptor<Txn>())) ?? []).map(\.id))
-        let existingRules = Set(((try? context.fetch(FetchDescriptor<RecurringRule>())) ?? []).map(\.id))
-        let existingDebts = Set(((try? context.fetch(FetchDescriptor<Debt>())) ?? []).map(\.id))
+        // 覆盖模式下整库刚被删干净，已有 id 一律视为不存在（不能依赖 fetch 是否含未提交的删除）
+        let existingAccounts: Set<UUID> = mode == .replace ? [] : Set(((try? context.fetch(FetchDescriptor<Account>())) ?? []).map(\.id))
+        let existingCategories: Set<UUID> = mode == .replace ? [] : Set(((try? context.fetch(FetchDescriptor<Category>())) ?? []).map(\.id))
+        let existingGroups: Set<UUID> = mode == .replace ? [] : Set(((try? context.fetch(FetchDescriptor<TagGroup>())) ?? []).map(\.id))
+        let existingTags: Set<UUID> = mode == .replace ? [] : Set(((try? context.fetch(FetchDescriptor<Tag>())) ?? []).map(\.id))
+        let existingTxns: Set<UUID> = mode == .replace ? [] : Set(((try? context.fetch(FetchDescriptor<Txn>())) ?? []).map(\.id))
+        let existingRules: Set<UUID> = mode == .replace ? [] : Set(((try? context.fetch(FetchDescriptor<RecurringRule>())) ?? []).map(\.id))
+        let existingDebts: Set<UUID> = mode == .replace ? [] : Set(((try? context.fetch(FetchDescriptor<Debt>())) ?? []).map(\.id))
 
         for row in doc.accounts where !existingAccounts.contains(row.id) {
             let item = Account(

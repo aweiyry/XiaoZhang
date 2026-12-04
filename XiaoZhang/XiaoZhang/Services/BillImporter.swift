@@ -206,7 +206,11 @@ enum BillImporter {
             }
 
             let body = sheet.rows.dropFirst(headerIndex + 1)
-            let isTransfer = columns.from != nil || columns.to != nil
+            // 有「类型」列就逐行判断——小账自己导出的 CSV 里，支出/收入/转账混在同一张表，
+            // 只要表头带了「目标账户」列，老逻辑会把整张表当成转账表，普通收支全被跳过。
+            // 没有类型列的旧格式（转出账户 + 转入账户两列）才按整张表当转账表。
+            let hasKindColumn = columns.kind != nil
+            let sheetIsTransfer = columns.from != nil || columns.to != nil
                 || header.contains(where: { $0.contains("转出") || $0.contains("转入") })
 
             if doc.headers.isEmpty { doc.headers = sheet.rows[headerIndex] }
@@ -214,7 +218,10 @@ enum BillImporter {
 
             for row in body {
                 if row.allSatisfy({ $0.trimmingCharacters(in: .whitespaces).isEmpty }) { continue }
-                if isTransfer {
+                let isTransferRow = hasKindColumn
+                    ? rowLooksLikeTransfer(row, columns: columns)
+                    : sheetIsTransfer
+                if isTransferRow {
                     guard let item = transfer(from: row, columns: columns) else {
                         doc.unreadableRows += 1
                         continue
@@ -495,6 +502,20 @@ enum BillImporter {
         )
     }
 
+    /// 有没有「类型」列时，看这一行自己是不是转账。
+    /// 认「转账 / 互转 / 往来 / 余额调整 / 借入借出 / 还款」这几种叫法。
+    private static func rowLooksLikeTransfer(_ row: [String], columns: Columns) -> Bool {
+        let kindText = normalize(columns.kind.flatMap { cellText(row, $0) } ?? "")
+        guard !kindText.isEmpty else {
+            // 类型列空着，就看转出 / 转入列填没填
+            let fromText = columns.from.flatMap { cellText(row, $0) } ?? ""
+            let toText = columns.to.flatMap { cellText(row, $0) } ?? ""
+            return !fromText.isEmpty || !toText.isEmpty
+        }
+        return kindText.contains("转") || kindText.contains("往来") || kindText.contains("调整")
+            || kindText.hasPrefix("借") || kindText.contains("还款")
+    }
+
     private static func transfer(from row: [String], columns: Columns) -> ImportTransferRow? {
         guard let amountIndex = columns.amount,
               let amount = parseAmount(at(row, amountIndex)), amount != 0 else { return nil }
@@ -503,11 +524,15 @@ enum BillImporter {
                                    time: columns.time.flatMap { cellText(row, $0) }) else { return nil }
 
         let flow = columns.kind.flatMap { cellText(row, $0) } ?? "账户互转"
+        // 小账自己导出的表把转出方写在「账户」列，没有「转出账户」列，这里回退过去
+        let fromText = columns.from.flatMap { cellText(row, $0) }
+            ?? columns.account.flatMap { cellText(row, $0) }
+            ?? ""
         return ImportTransferRow(
             date: date,
             amount: abs(amount),
             flow: flow.isEmpty ? "账户互转" : flow,
-            from: columns.from.flatMap { cellText(row, $0) } ?? "",
+            from: fromText,
             to: columns.to.flatMap { cellText(row, $0) } ?? "",
             note: trimNote(columns.note.flatMap { cellText(row, $0) } ?? "")
         )
@@ -575,11 +600,24 @@ enum BillImporter {
                   let d = Int(single.suffix(2)) {
             year = y; month = m; day = d
         } else if let serial = Double(text), serial > 20_000, serial < 80_000 {
-            let seconds = (serial - 25_569) * 86_400
-            let date = Date(timeIntervalSince1970: seconds)
-            var comps = Calendar.current.dateComponents([.year, .month, .day], from: date)
-            comps.hour = Int((serial - serial.rounded(.down)) * 86_400) / 3_600
-            comps.minute = (Int((serial - serial.rounded(.down)) * 86_400) % 3_600) / 60
+            // Excel 序列号：整数部分是从 1900 年起的第几天，小数部分是当天的时刻。
+            // 不能先换成 Date 再取「本地年月日」——东八区下 16:00 以后会被算成次日。
+            // 所以用 UTC 日历取出那天的年月日，再按本地时区拼回时分。
+            let dayPart = serial.rounded(.down)
+            var secondsInDay = Int(((serial - dayPart) * 86_400).rounded())
+            if secondsInDay >= 86_400 { secondsInDay -= 86_400 }
+
+            var utcCalendar = Calendar(identifier: .gregorian)
+            utcCalendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+            let base = Date(timeIntervalSince1970: (dayPart - 25_569) * 86_400)
+            let ymd = utcCalendar.dateComponents([.year, .month, .day], from: base)
+
+            var comps = DateComponents()
+            comps.year = ymd.year
+            comps.month = ymd.month
+            comps.day = ymd.day
+            comps.hour = secondsInDay / 3_600
+            comps.minute = (secondsInDay % 3_600) / 60
             comps.second = 0
             return Calendar.current.date(from: comps)
         }
@@ -869,7 +907,7 @@ enum ImportRunner {
         categories: [Category],
         existing: [Txn],
         progress: (Double) -> Void
-    ) async -> ImportOutcome {
+    ) async throws -> ImportOutcome {
         var outcome = ImportOutcome()
         outcome.unreadable = document.unreadableRows
         outcome.exampleRows = document.exampleRows
@@ -955,11 +993,19 @@ enum ImportRunner {
             }
         }
 
-        // 4. 去重指纹：日期到分钟 + 金额分 + 备注
+        // 4. 去重指纹：日期到分钟 + 金额分 + 类型 + 账户 + 备注
+        // 类型和账户必须进去，否则同一分钟的现金支出 100 和银行卡收入 100 会被当成同一笔
         var fingerprints = Set<String>()
         if plan.skipDuplicates {
             for txn in existing where !txn.isDeleted {
-                fingerprints.insert(fingerprint(date: txn.date, amount: txn.amount, note: txn.note))
+                fingerprints.insert(fingerprint(
+                    date: txn.date,
+                    amount: txn.amount,
+                    note: txn.note,
+                    kind: txn.kind,
+                    accountID: txn.accountID,
+                    targetID: txn.targetAccountID
+                ))
             }
         }
 
@@ -984,8 +1030,17 @@ enum ImportRunner {
             let accountKey = BillImporter.displayAccount(row.accountName)
             guard let ownerID = accountID[accountKey] else { continue }
 
+            let kind: TxnKind = row.kind == .transfer ? .expense : row.kind
+
             if plan.skipDuplicates {
-                let stamp = fingerprint(date: row.date, amount: row.amount, note: row.note)
+                let stamp = fingerprint(
+                    date: row.date,
+                    amount: row.amount,
+                    note: row.note,
+                    kind: kind,
+                    accountID: ownerID,
+                    targetID: nil
+                )
                 if fingerprints.contains(stamp) {
                     outcome.duplicates += 1
                     step += 1
@@ -994,7 +1049,6 @@ enum ImportRunner {
                 fingerprints.insert(stamp)
             }
 
-            let kind: TxnKind = row.kind == .transfer ? .expense : row.kind
             let txn = Txn(
                 amount: row.amount,
                 kind: kind,
@@ -1062,6 +1116,24 @@ enum ImportRunner {
                     step += 1
                     continue
                 }
+                // 转账也要去重，否则同一份账单导入两次，转账会被再记一遍
+                if plan.skipDuplicates {
+                    let stamp = fingerprint(
+                        date: row.date,
+                        amount: row.amount,
+                        note: row.note,
+                        kind: .transfer,
+                        accountID: fromID,
+                        targetID: toID
+                    )
+                    if fingerprints.contains(stamp) {
+                        outcome.duplicates += 1
+                        step += 1
+                        continue
+                    }
+                    fingerprints.insert(stamp)
+                }
+
                 let txn = Txn(
                     amount: row.amount,
                     kind: .transfer,
@@ -1088,15 +1160,27 @@ enum ImportRunner {
         }
 
         progress(1)
-        try? context.save()
+        // 写库失败要往上报，不能 try? 吞掉——界面会照着笔数显示「共写入 N 笔」
+        try context.save()
         return outcome
     }
 
-    private static func fingerprint(date: Date, amount: Double, note: String) -> String {
+    /// 指纹：日期到分钟 + 金额分 + 类型 + 账户 + 备注前 24 字。
+    /// 光标挪一下都不至于撞，撞了才是真重复。
+    private static func fingerprint(
+        date: Date,
+        amount: Double,
+        note: String,
+        kind: TxnKind,
+        accountID: UUID?,
+        targetID: UUID?
+    ) -> String {
         let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         let minutes = String(format: "%04d%02d%02d%02d%02d",
                              comps.year ?? 0, comps.month ?? 0, comps.day ?? 0,
                              comps.hour ?? 0, comps.minute ?? 0)
-        return "\(minutes)|\(Int((amount * 100).rounded()))|\(note.prefix(24))"
+        let owner = accountID?.uuidString.prefix(8) ?? "-"
+        let target = targetID?.uuidString.prefix(8) ?? "-"
+        return "\(minutes)|\(Int((amount * 100).rounded()))|\(kind.rawValue)|\(owner)|\(target)|\(note.prefix(24))"
     }
 }

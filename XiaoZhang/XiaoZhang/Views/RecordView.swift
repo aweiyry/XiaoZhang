@@ -30,6 +30,7 @@ struct RecordView: View {
     @State private var amountInput = ""
     @State private var hint: String?
     @State private var flash: String?
+    @State private var saveError: String?
 
     /// 由快捷指令识别后传入的预填数据，手动记账时为 nil
     private let prefill: ParsedPayment?
@@ -198,6 +199,15 @@ struct RecordView: View {
             Button("知道了", role: .cancel) { hint = nil }
         } message: { title in
             Text("「\(title)」下一版补上。")
+        }
+        .alert(
+            "保存失败",
+            isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } }),
+            presenting: saveError
+        ) { _ in
+            Button("知道了", role: .cancel) { saveError = nil }
+        } message: { text in
+            Text(text)
         }
     }
 
@@ -776,7 +786,8 @@ struct RecordView: View {
     }
 
     /// 编辑保存：所有可改字段写回原流水
-    private func update(_ txn: Txn) {
+    @discardableResult
+    private func update(_ txn: Txn) -> Bool {
         txn.amount = amountValue
         txn.kindRaw = kind.rawValue
         txn.date = date
@@ -785,15 +796,22 @@ struct RecordView: View {
         txn.targetAccountID = kind == .transfer ? targetAccountID : nil
         txn.categoryID = kind == .transfer ? nil : selectedCategoryID
         txn.setTagIDs(selectedTagIDs)
-        try? context.save()
-        dismiss()
+        do {
+            try context.save()
+            return true
+        } catch {
+            // 改到一半失败就把这堆改动撤掉，账本还是改之前的样子
+            context.rollback()
+            saveError = "改动没有保存：\(error.localizedDescription)"
+            return false
+        }
     }
 
     private func save(keepEditing: Bool) {
         guard canSave else { return }
 
         if let editing {
-            update(editing)
+            if update(editing) { dismiss() }
             return
         }
 
@@ -808,7 +826,15 @@ struct RecordView: View {
         )
         txn.setTagIDs(selectedTagIDs)
         context.insert(txn)
-        try? context.save()
+
+        do {
+            try context.save()
+        } catch {
+            // 存不进去就撤掉这条，别让界面以为记上了
+            context.delete(txn)
+            saveError = "这笔没有记上：\(error.localizedDescription)"
+            return
+        }
 
         guard keepEditing else {
             dismiss()

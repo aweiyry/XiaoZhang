@@ -7,7 +7,7 @@ struct ActivationView: View {
     @State private var toast: String?
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.3"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.4"
     }
 
     /// 设备码：只取 UUID 前 8 位，够区分设备又不涉及隐私

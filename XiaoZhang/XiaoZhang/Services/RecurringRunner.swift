@@ -122,6 +122,9 @@ enum RecurringRunner {
         let cal = Calendar.current
         var made = 0
 
+        let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
+        let validAccountIDs = Set(accounts.map(\.id))
+
         // 全额规则要算余额，先把账户和流水拉进来；算出来的钱还要能影响后一天，
         // 所以新增的流水要立刻塞回这个池子。
         let needsBalance = rules.contains { $0.isFullBalance }
@@ -129,30 +132,40 @@ enum RecurringRunner {
         var startBalances: [UUID: Double] = [:]
         if needsBalance {
             pool = ((try? context.fetch(FetchDescriptor<Txn>())) ?? []).filter { !$0.isDeleted }
-            for account in (try? context.fetch(FetchDescriptor<Account>())) ?? [] {
+            for account in accounts {
                 startBalances[account.id] = account.initialBalance
             }
         }
+        // 同一天同一账户可能挂着好几条「全额转出」，每条都要扣掉当天已经转走的钱，
+        // 否则期初 100 元、两条规则各转 100，账户会变成 -100。
+        var drainedOnDay: [String: Double] = [:]
 
         for rule in rules where !rule.isPaused {
             guard rule.isFullBalance || rule.amount > 0 else { continue }
+
+            // 账户被删了就别再记账：转账的目标账户同样要在，否则钱会打进一个不存在的账户。
+            // 这里不推进 lastRun —— 把规则改回来还能把落下的补上。
+            guard let accountID = rule.accountID, validAccountIDs.contains(accountID) else { continue }
+            if rule.kind == .transfer {
+                guard let target = rule.targetAccountID, validAccountIDs.contains(target) else { continue }
+            }
+
             let dates = dueDates(rule: rule, today: today, cal: cal)
             guard !dates.isEmpty else { continue }
 
             for day in dates {
+                let dayKey = "\(accountID.uuidString)|\(cal.startOfDay(for: day).timeIntervalSince1970)"
                 var value = rule.amount
 
                 if rule.isFullBalance {
-                    guard let accountID = rule.accountID else { continue }
-                    value = money(
-                        balance(
-                            of: accountID,
-                            on: day,
-                            initial: startBalances[accountID] ?? 0,
-                            txns: pool,
-                            cal: cal
-                        )
-                    )
+                    let left = balance(
+                        of: accountID,
+                        on: day,
+                        initial: startBalances[accountID] ?? 0,
+                        txns: pool,
+                        cal: cal
+                    ) - (drainedOnDay[dayKey] ?? 0)
+                    value = money(left)
                 }
                 // 余额已经是 0 或负数就没什么可转的，跳过这笔
                 guard value > 0 else { continue }
@@ -162,19 +175,28 @@ enum RecurringRunner {
                     kind: rule.kind,
                     date: stamp(for: rule, on: day, cal: cal),
                     note: rule.note,
-                    accountID: rule.accountID ?? UUID(),
+                    accountID: accountID,
                     targetAccountID: rule.targetAccountID,
                     categoryID: rule.categoryID
                 )
                 context.insert(txn)
                 if needsBalance { pool.append(txn) }
+                drainedOnDay[dayKey, default: 0] += value
                 made += 1
             }
             // 即使某天余额为 0 被跳过，也要推进，否则下次还会反复尝试同一天
             rule.lastRun = dates.last
         }
 
-        if made > 0 { try? context.save() }
+        if made > 0 {
+            do {
+                try context.save()
+            } catch {
+                // 补记失败不能让 App 起不来：整批回滚，下次启动再补
+                context.rollback()
+                return 0
+            }
+        }
         return made
     }
 
