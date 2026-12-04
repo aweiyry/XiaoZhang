@@ -151,6 +151,9 @@ struct RecordView: View {
                         if kind == .transfer {
                             transferSection
                         } else {
+                            if majorCategories.count > 1 {
+                                majorChipRow
+                            }
                             categoryGrid
                             accountLine
                         }
@@ -391,6 +394,32 @@ struct RecordView: View {
 
     // MARK: - 分类胶囊
 
+    /// 大类胶囊：点一下就在大类之间切换，二级网格跟着换，不用再开全屏选择器
+    private var majorChipRow: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(majorCategories) { major in
+                    let active = major.id == (selectedMajor?.id ?? majorCategories.first?.id)
+                    Button {
+                        majorID = major.id
+                        selectedCategoryID = kindCategories.first { $0.parentID == major.id }?.id ?? major.id
+                    } label: {
+                        Text(major.name)
+                            .font(.system(size: 12, weight: active ? .medium : .regular))
+                            .foregroundStyle(active ? Theme.onSelected : Theme.textSecondary)
+                            .lineLimit(1)
+                            .padding(.horizontal, 12)
+                            .frame(height: 28)
+                            .background(Capsule().fill(active ? Theme.selectedFill : Theme.chip))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.trailing, 2)
+        }
+        .scrollIndicators(.hidden)
+    }
+
     private var categoryGrid: some View {
         ScrollView {
             LazyVGrid(
@@ -417,7 +446,7 @@ struct RecordView: View {
             }
             .padding(.trailing, 2)
         }
-        .frame(height: 32 * 2 + 6)
+        .frame(height: 32 * 3 + 12)
         .scrollIndicators(.hidden)
     }
 

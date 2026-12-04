@@ -158,7 +158,7 @@ struct HelpView: View {
     }
 
     private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.4"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.5"
     }
 
     // MARK: - 动作

@@ -172,6 +172,7 @@ struct StatsView: View {
 
             ScrollView {
                 VStack(spacing: 8) {
+                    compareBars(expense: data.expense.total, income: data.income.total)
                     block(kind: .expense, stats: data.expense, months: data.months)
                     block(kind: .income, stats: data.income, months: data.months)
                 }
@@ -344,6 +345,54 @@ struct StatsView: View {
         .background(Theme.card)
     }
 
+    // MARK: - 对比统计
+
+    /// 小星报表顶部那三根横条：支出 / 收入 / 结余（结余 = 收入 - 支出）
+    private func compareBars(expense: Double, income: Double) -> some View {
+        let balance = income - expense
+        let maxValue = max(expense, income, 0.0001)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("对比统计")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+
+            compareRow(label: "支出", value: expense, ratio: expense / maxValue, color: Theme.expense)
+            compareRow(label: "收入", value: income, ratio: income / maxValue, color: Theme.income)
+            compareRow(label: "结余", value: balance, ratio: abs(balance) / maxValue, color: Theme.textTertiary, signed: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card)
+    }
+
+    private func compareRow(label: String, value: Double, ratio: Double, color: Color, signed: Bool = false) -> some View {
+        HStack(spacing: 10) {
+            Text(label)
+                .font(.system(size: 11.5))
+                .foregroundStyle(Theme.textSecondary)
+                .frame(width: 24, alignment: .leading)
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.chip)
+                    if ratio > 0 {
+                        Capsule()
+                            .fill(color)
+                            .frame(width: max(geo.size.width * ratio, 3))
+                    }
+                }
+            }
+            .frame(height: 6)
+
+            Text(signed && value > 0 ? "+" + value.money : value.money)
+                .font(.system(size: 11.5, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(Theme.textPrimary)
+                .frame(width: 82, alignment: .trailing)
+        }
+    }
+
     // MARK: - 支出 / 收入 区块
 
     private func block(kind: TxnKind, stats: KindStats, months: [Date]) -> some View {
@@ -359,11 +408,11 @@ struct StatsView: View {
                 HStack(alignment: .center, spacing: 14) {
                     DonutChart(
                         slices: items.map { DonutSlice(id: hash(of: $0.id), value: $0.value, color: $0.color) },
-                        lineWidth: 13,
+                        lineWidth: 14,
                         centerTitle: isExpense ? "总支出" : "总收入",
                         centerValue: totalValue.money
                     )
-                    .frame(width: 78, height: 78)
+                    .frame(width: 104, height: 104)
 
                     VStack(spacing: 7) {
                         ForEach(items) { item in

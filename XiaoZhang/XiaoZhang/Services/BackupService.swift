@@ -130,7 +130,7 @@ enum BackupService {
     static func makeDocument(context: ModelContext) -> BackupDocument {
         var doc = BackupDocument()
         doc.exportedAt = Date()
-        doc.appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.4"
+        doc.appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.5"
 
         let accounts = (try? context.fetch(FetchDescriptor<Account>())) ?? []
         doc.accounts = accounts.map { item in
