@@ -6,15 +6,17 @@ public enum PaymentScene: String, CaseIterable, Codable {
     case xianyu = "闲鱼"
     case wechat = "微信"
     case alipay = "支付宝"
+    case taobao = "淘宝"
+    case jingdong = "京东"
+    case douyin = "抖音"
+    case meituan = "美团"
     case unknown = "未知"
 
     /// 这张截图是否自带可信的订单号（决定能不能做严格判重）
     public var carriesOrderID: Bool {
         switch self {
-        case .xianyu: return true
-        case .alipay: return false
-        case .wechat: return false
-        case .unknown: return false
+        case .xianyu, .taobao, .jingdong, .douyin, .meituan: return true
+        case .alipay, .wechat, .unknown: return false
         }
     }
 }
@@ -86,12 +88,17 @@ public enum PaymentParser {
     /// 净额标签：页面上写的已经是到手金额
     private static let netLabels = ["预估到手", "预计到手", "实际到账", "实际收入"]
 
+    /// 最终实付标签：电商 / 外卖订单的「实付款 / 实付 / 合计 / 到手价」。
+    /// 同行右侧可能出现「共减 ¥1.46 合计 ¥16.54」两个金额，实付是绝对值最大的那个。
+    /// 顺序讲究：长词在前，避免「实付」这个子串抢在「实付款 / 实付金额」之前匹配。
+    private static let finalPayLabels = ["实付款", "实付金额", "实付", "到手价", "合计"]
+
     /// 总额标签
-    private static let grossLabels = ["成交价", "实付款", "实付金额", "付款金额",
-                                      "支付金额", "转账金额", "收款金额", "到账金额", "退款金额"]
+    private static let grossLabels = ["成交价", "付款金额", "支付金额",
+                                      "转账金额", "收款金额", "到账金额", "退款金额"]
 
     /// 订单号标签，按可信度排序（交易单号 > 转账单号 > 收款单号 > 订单编号 > 商户单号）
-    private static let orderLabels = ["交易单号", "转账单号", "收款单号", "订单编号",
+    private static let orderLabels = ["交易单号", "转账单号", "收款单号", "订单编号", "订单号",
                                       "支付单号", "交易流水号", "商户单号"]
 
     /// 标题区要跳过的词：页面导航、状态词，以及明细区的字段标签
@@ -105,21 +112,47 @@ public enum PaymentParser {
                                       "收单机构", "支付方式", "交易单号", "转账单号", "收款单号",
                                       "商户单号", "支付时间", "转账时间", "到账时间", "当前状态"]
 
+    /// 电商 / 外卖订单页里、不带金额却又夹在商品名和金额之间的 UI 词。
+    /// 不排除的话，「实付款」上方的「再买一单 / 赠品 / 已签收 / 平台优惠」会被当成商户名。
+    private static let ecommerceBanned = ["交易完成", "已签收", "签收", "再买一单", "再来一单",
+                                          "再次购买", "加购物车", "申请售后", "追加评价",
+                                          "删除订单", "评价", "晒单", "去报销", "联系商家",
+                                          "联系骑手", "联系骑士", "取消订单", "立即领取",
+                                          "7天无理由", "无理由退货", "价保", "准时宝", "放心吃",
+                                          "保障", "赠品", "数量", "规格", "收货人", "收货地址",
+                                          "下单时间", "付款时间", "发货时间", "成交时间",
+                                          "物流", "配送", "发票", "热卖", "加倍补", "限时福利",
+                                          // 价格明细与营销字段
+                                          "优惠", "运费", "总价", "立减", "京豆", "PLUS",
+                                          "自营", "红包", "粉丝群", "元券", "专享"]
+
     // MARK: 场景判定
 
     public static func detectScene(_ page: OCRPage) -> PaymentScene {
-        // 闲鱼：成交价 / 预估到手 是它独有的字段
+        // 闲鱼：成交价 / 预估到手 是它独有的字段（先判，避免被淘宝系误收）
         if page.has("成交价") || page.has("预估到手") { return .xianyu }
-        // 支付宝账单详情
-        if page.has("账单详情") { return .alipay }
-        if page.has("创建时间") && page.has("商品说明") { return .alipay }
-        // 微信：支付成功页与「零钱明细」详情页共用一套结构
+        if page.has("交易成功") && page.has("订单编号") { return .xianyu }
+
+        // 微信 / 支付宝排在电商平台前：给京东、抖音、美团付款时，微信/支付宝的
+        // 支付结果页也会出现这些商户名，别抢判成电商平台。
         if page.has("零钱明细") || page.has("微信支付") || page.has("当前状态")
             || page.has("已存入零钱") || page.has("支付成功") || page.has("收款到账")
             || page.has("转账成功") {
             return .wechat
         }
-        if page.has("交易成功") && page.has("订单编号") { return .xianyu }
+        if page.has("账单详情") { return .alipay }
+        if page.has("创建时间") && page.has("商品说明") { return .alipay }
+
+        // 电商 / 外卖订单页
+        if page.has("抖音") { return .douyin }
+        if page.has("京东") { return .jingdong }
+        if page.has("美团") { return .meituan }
+        // 淘宝闪购（蜂鸟 / 准时达 / 骑士是外卖配送信号）与淘宝购物归同一个场景
+        if page.has("闪购") || page.has("蜂鸟") || page.has("准时达") || page.has("骑士")
+            || page.has("淘宝") || page.has("天猫") {
+            return .taobao
+        }
+
         return .unknown
     }
 
@@ -173,7 +206,9 @@ public enum PaymentParser {
         let occurredAt = extractDate(page)
 
         // ---- 6. 标题 ----
-        var title = titleAbove(page, amountLine: hit.line)
+        let isEcommerce = scene == .taobao || scene == .jingdong || scene == .douyin || scene == .meituan
+        var title = isEcommerce ? ecommerceTitle(page, amountLine: hit.line)
+                                : titleAbove(page, amountLine: hit.line)
         // 支付宝「商品说明」比页头标题更具体
         if let label = page.first(containing: "商品说明"),
            let value = page.value(beside: label) {
@@ -216,6 +251,11 @@ public enum PaymentParser {
     }
 
     private static func resolveAmount(_ page: OCRPage, notes: inout [String]) -> AmountHit? {
+        // 电商 / 外卖订单的「实付」优先：同行可能同时有「共减 X 合计 Y」，取绝对值最大
+        if let hit = finalPayAmount(page) {
+            notes.append("按「\(hit.label)」记账")
+            return AmountHit(signed: hit.value, hasSign: hit.hasSign, line: hit.line)
+        }
         if let hit = labeledAmount(page, labels: netLabels) {
             notes.append("按「\(hit.label)」记账")
             return AmountHit(signed: hit.value, hasSign: hit.hasSign, line: hit.line)
@@ -241,7 +281,10 @@ public enum PaymentParser {
 
     /// 找某个标签同一行右侧的金额。
     /// 标签必须靠左（x < 0.40），否则会把正文里顺带提到的词当成标签。
-    private static func labeledAmount(_ page: OCRPage, labels: [String]) -> LabelHit? {
+    /// `preferMax`：同一行有多个金额时取绝对值最大的（用于「实付款 共减X 合计Y」这种）。
+    private static func labeledAmount(_ page: OCRPage,
+                                      labels: [String],
+                                      preferMax: Bool = false) -> LabelHit? {
         for label in labels {
             guard let labelLine = page.lines.first(where: {
                 $0.text.contains(label) && $0.x < 0.40
@@ -251,7 +294,11 @@ public enum PaymentParser {
             let rightPieces = row.filter { $0.x > labelLine.x + 0.02 }
             let rightText = rightPieces.map { $0.text }.joined(separator: " ")
 
-            if let token = MoneyParser.tokens(in: rightText).first {
+            let rightTokens = MoneyParser.tokens(in: rightText)
+            if !rightTokens.isEmpty {
+                let token = preferMax
+                    ? rightTokens.max(by: { abs($0.value) < abs($1.value) })!
+                    : rightTokens.first!
                 let valueLine = rightPieces.first { !MoneyParser.tokens(in: $0.text).isEmpty }
                 return LabelHit(value: token.value,
                                 hasSign: token.explicitSign,
@@ -259,10 +306,44 @@ public enum PaymentParser {
                                 label: label)
             }
             // 标签和金额被 OCR 合成同一行
-            if let token = MoneyParser.tokens(in: labelLine.text).last {
+            let sameLineTokens = MoneyParser.tokens(in: labelLine.text)
+            if !sameLineTokens.isEmpty {
+                let token = preferMax
+                    ? sameLineTokens.max(by: { abs($0.value) < abs($1.value) })!
+                    : sameLineTokens.last!
                 return LabelHit(value: token.value,
                                 hasSign: token.explicitSign,
                                 line: labelLine,
+                                label: label)
+            }
+        }
+        return nil
+    }
+
+    /// 电商 / 外卖订单的最终实付金额。
+    /// 先走经典布局（标签靠左、金额靠右），再兜底「实付¥21.62」「合计¥12.35」这种
+    /// 标签和金额被 OCR 合并成一行、整行靠右的情况（靠右行会被 `labeledAmount` 的
+    /// `x < 0.40` 条件挡掉）。
+    private static func finalPayAmount(_ page: OCRPage) -> LabelHit? {
+        for label in finalPayLabels {
+            // 经典布局：标签靠左
+            if let hit = labeledAmount(page, labels: [label], preferMax: true) {
+                // 「合计收款」是收入备注（微信零钱明细里常见），不是电商实付，跳过
+                if label == "合计" && hit.line.text.contains("收款") { continue }
+                return hit
+            }
+            // 兜底：标签 + 金额合并成一行（不限横向位置），跳过优惠 / 原价这类干扰行
+            for line in page.lines {
+                guard line.text.contains(label) else { continue }
+                let text = line.text
+                if ["优惠", "原价", "余额", "红包", "立减", "共减", "运费", "总价", "收款"]
+                    .contains(where: { text.contains($0) }) { continue }
+                let tokens = MoneyParser.tokens(in: text)
+                guard !tokens.isEmpty else { continue }
+                let token = tokens.max(by: { abs($0.value) < abs($1.value) })!
+                return LabelHit(value: token.value,
+                                hasSign: token.explicitSign,
+                                line: line,
                                 label: label)
             }
         }
@@ -305,7 +386,9 @@ public enum PaymentParser {
 
     private static func orderValue(_ page: OCRPage, label: OCRLine) -> String? {
         guard let value = page.value(beside: label) else { return nil }
-        var digits = value.trimmed.filter { $0.isNumber || $0.isLetter }
+        // 只留数字和 ASCII 字母：订单号行常被 OCR 拼上「复制 / 粘贴」这类中文按钮文字，
+        // isLetter 对中文也返回 true，必须额外限定 ASCII。
+        var digits = value.trimmed.filter { $0.isNumber || ($0.isASCII && $0.isLetter) }
         guard digits.count >= 8 else { return nil }
 
         // 单号过长会被折到下一行，接上同 x 的纯数字短行
@@ -356,6 +439,44 @@ public enum PaymentParser {
 
     // MARK: - 标题
 
+    /// 电商 / 外卖订单的标题：优先取店铺名（含「旗舰 / 药房 / 烧烤」等辨识词），
+    /// 找不到再退回金额上方最近的一行文字。店铺名比商品卖点 / 功效更稳定，
+    /// 也更容易让分类命中（例如「京东大药房」里的「药」能归到医疗）。
+    private static func ecommerceTitle(_ page: OCRPage, amountLine: OCRLine) -> String {
+        let lower = amountLine.centerY + 0.012
+        let upper = min(amountLine.centerY + 0.45, 0.93)
+
+        func isCandidate(_ line: OCRLine) -> Bool {
+            let text = line.text
+            guard line.centerY > lower, line.centerY < upper else { return false }
+            guard !line.trimmed.isEmpty else { return false }
+            guard MoneyParser.tokens(in: text).isEmpty else { return false }
+            guard !titleBanned.contains(where: { text.contains($0) }) else { return false }
+            guard !ecommerceBanned.contains(where: { text.contains($0) }) else { return false }
+            guard text.range(of: "(共|合计)?\\s*[0-9]+\\s*件", options: .regularExpression) == nil else { return false }
+            guard text.range(of: "^x\\s*[0-9]+", options: [.regularExpression, .caseInsensitive]) == nil else { return false }
+            return true
+        }
+
+        let candidates = page.lines.filter(isCandidate)
+
+        // 店铺 / 商品名关键词，辨识度高的在前，「店」放最后兜底
+        let shopKeywords = ["旗舰", "大药房", "药房", "烧烤", "火锅", "超市", "商城",
+                            "便利店", "餐厅", "食堂", "面馆", "饭店", "酒楼", "专营",
+                            "官方", "店"]
+        for kw in shopKeywords {
+            if let line = candidates.first(where: { $0.text.contains(kw) }) {
+                return line.trimmed
+            }
+        }
+
+        // 没有店铺名特征，取金额上方最近的一行
+        if let nearest = candidates.min(by: { $0.centerY < $1.centerY }) {
+            return nearest.trimmed
+        }
+        return ""
+    }
+
     /// 主金额上方最近的那行文字，就是商户名 / 交易说明。
     /// 搜索范围要够大（0.30），因为金额上方可能先遇到「软件服务费」「预估到手」这类字段，
     /// 真正的商户名往往再往上一两行。
@@ -372,6 +493,10 @@ public enum PaymentParser {
             let text = line.trimmed
             if text.count < 2 { continue }
             if titleBanned.contains(where: { text.contains($0) }) { continue }
+            if ecommerceBanned.contains(where: { text.contains($0) }) { continue }
+            // 数量 / 件数行：共10件、x1、1盒
+            if text.range(of: "(共|合计)?\\s*[0-9]+\\s*件", options: .regularExpression) != nil { continue }
+            if text.range(of: "^x\\s*[0-9]+", options: [.regularExpression, .caseInsensitive]) != nil { continue }
             if text.allSatisfy({ $0.isNumber || $0 == ":" || $0 == "." }) { continue }
 
             // 长商品名会被 OCR 拆成两行（上面一行长、下面一行只剩尾巴），

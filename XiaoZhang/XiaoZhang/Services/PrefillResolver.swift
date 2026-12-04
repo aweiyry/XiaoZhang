@@ -46,11 +46,13 @@ enum PrefillResolver {
     // MARK: - 分类猜测
 
     private static let expenseRules: [(String, [String])] = [
-        ("餐饮", ["美团", "饿了么", "肯德基", "麦当劳", "星巴克", "瑞幸", "咖啡", "餐", "饭", "外卖", "食堂", "奶茶"]),
+        ("餐饮", ["美团", "饿了么", "肯德基", "麦当劳", "星巴克", "瑞幸", "咖啡", "餐", "饭", "外卖", "食堂", "奶茶",
+                  "烧烤", "火锅", "炸鸡", "麻辣烫", "汉堡", "披萨", "寿司", "快餐", "小吃", "米线", "面条", "盖饭", "炒饭"]),
         ("交通", ["滴滴", "打车", "地铁", "公交", "加油", "停车", "12306", "高铁", "机票", "车费"]),
+        // 医疗放购物前：「京东大药房」里的「药」要比「京东」先命中，买药归医疗不归购物
+        ("医疗", ["医院", "药房", "买药", "药店", "诊所", "体检", "挂号", "药"]),
         ("购物", ["淘宝", "天猫", "京东", "拼多多", "超市", "便利店", "商场", "百货"]),
         ("通讯", ["话费", "流量", "宽带", "中国移动", "中国联通", "中国电信"]),
-        ("医疗", ["医院", "药", "诊所", "体检", "挂号"]),
         ("娱乐", ["电影", "游戏", "网易云", "腾讯视频", "爱奇艺", "KTV", "演出"]),
         ("住房", ["房租", "物业", "水费", "电费", "燃气", "家政"]),
         ("数码", ["数码", "电脑", "手机", "耳机", "充电", "配件"]),
@@ -74,11 +76,20 @@ enum PrefillResolver {
     ]
 
     private static func guessCategory(_ payment: ParsedPayment, kind: TxnKind) -> String {
+        // 先走关键词：商品名里的「药」「烧烤」比平台更准（京东买药该归医疗，不该归购物）
         let haystack = payment.title + " " + payment.counterparty
         let rules = kind == .income ? incomeRules : expenseRules
         for (name, keywords) in rules {
             for keyword in keywords where haystack.contains(keyword) {
                 return name
+            }
+        }
+        // 关键词没命中时按平台兜底
+        if kind == .expense {
+            switch payment.scene {
+            case .meituan: return "餐饮"
+            case .taobao, .jingdong, .douyin: return "购物"
+            default: break
             }
         }
         // 支出的一级叫「其它支出」（对齐截图里的叫法），收入的叫「其他」
@@ -91,6 +102,10 @@ enum PrefillResolver {
         switch payment.scene {
         case .wechat: return "微信钱包"
         case .alipay, .xianyu: return "支付宝"
+        case .meituan: return "支付宝"         // 外卖常用支付宝
+        case .taobao: return "支付宝"           // 淘宝系
+        case .jingdong: return "京东白条"       // 京东默认信用账户
+        case .douyin: return "网商银行储蓄卡"    // 抖音支付绑网商银行
         case .unknown: return "现金"
         }
     }
