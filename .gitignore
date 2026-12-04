@@ -1,0 +1,45 @@
+# macOS
+.DS_Store
+._*
+
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+timeline.xctimeline
+playground.xcworkspace
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# 打好的包只走 Release，不进仓库
+dist/
+
+# 开发过程中的临时产物（录屏、转换样例、虚拟机器材）
+.sync/
+.tmp/
+tmp_tpl/
+tools/samples/
+tools/guestboot/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.workbuddy/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# QEMU 虚拟机里截屏探测用的临时脚本
+tools/qmp_*
