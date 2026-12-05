@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 搜索与筛选（原始 APK 的 search_common_filter_item / chart_action_dialog）
+/// 搜索与筛选
 /// 关键词 + 类型 + 时间 + 账户 + 分类 + 金额区间，结果按天分组。
 struct SearchView: View {
     @Environment(\.dismiss) private var dismiss

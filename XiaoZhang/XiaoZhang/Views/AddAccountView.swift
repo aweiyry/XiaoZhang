@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 新建账户：先选类型（小星的「添加账户」列表），再填表单。
+/// 新建账户：先选类型，再填表单。
 struct AddAccountView: View {
     @Environment(\.dismiss) private var dismiss
 

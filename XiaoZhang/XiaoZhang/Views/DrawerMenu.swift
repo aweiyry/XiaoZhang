@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 左侧抽屉（原始 APK 的 main_left_drawer_menu）
+/// 左侧抽屉菜单
 /// 头部 logo + 使用天数，四组入口：功能 / 设置 / 数据 / 产品
 struct DrawerMenu: View {
     @Query(filter: #Predicate<Txn> { !$0.isDeleted }) private var txns: [Txn]

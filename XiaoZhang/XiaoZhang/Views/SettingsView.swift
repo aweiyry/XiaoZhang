@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 设置首页（原始 APK 的 setting_home_activity）：8 张分组卡，组内行高 52，右侧显示当前值
+/// 设置首页：8 张分组卡，组内行高 52，右侧显示当前值
 struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss

@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftData
 import UIKit
 
-/// 导出（原始 APK 的 setting_export_fragment）
+/// 导出
 /// 选范围 → 预览条数与合计 → 生成 CSV → 系统分享。
 struct ExportView: View {
     @Environment(\.dismiss) private var dismiss

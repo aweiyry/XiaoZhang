@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 明细详情（原始 APK 的 detail_activity）
+/// 明细详情
 /// 金额区 → 信息卡（账户 / 日期 / 类别 / 标签）→ 备注 → 关联 → 操作
 struct TxnDetailView: View {
     let txn: Txn

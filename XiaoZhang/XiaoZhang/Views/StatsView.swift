@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 统计页的六种口径（小星顶部那排小字）
+/// 统计页的六种口径
 enum StatDim: String, CaseIterable, Identifiable {
     case sub, major, tag, kind, merchant, account
 
@@ -149,7 +149,7 @@ struct StatsView: View {
         return result
     }
 
-    /// 日均按当月天数算，和小星一致
+    /// 日均按当月天数算
     private func dailyAverage(_ stats: KindStats) -> Double {
         let days = calendar.range(of: .day, in: .month, for: month)?.count ?? 30
         return stats.total / Double(max(days, 1))
@@ -348,7 +348,7 @@ struct StatsView: View {
 
     // MARK: - 对比统计
 
-    /// 小星报表顶部那三根横条：支出 / 收入 / 结余（结余 = 收入 - 支出）
+    /// 报表顶部那三根横条：支出 / 收入 / 结余（结余 = 收入 - 支出）
     private func compareBars(expense: Double, income: Double) -> some View {
         let balance = income - expense
         let maxValue = max(expense, income, 0.0001)

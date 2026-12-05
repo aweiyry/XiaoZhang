@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftData
 import Observation
 
-/// 明细页：小星的「月视图」——上半月历（每天带支出/收入小字），
+/// 明细页：月视图——上半月历（每天带支出/收入小字），
 /// 下半是选中那天的流水；长按流水可进多选批量处理。
 struct LedgerView: View {
     @Environment(\.modelContext) private var context

@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 一二级分类选择面板：左边一级分类，右边二级分类（小星记账同款）
+/// 一二级分类选择面板：左边一级分类，右边二级分类
 struct CategoryPickerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context

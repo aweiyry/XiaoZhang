@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 记账页：对齐小星的「手动添加」——四个页签、分类胶囊、付款账户、备注、
+/// 记账页：四个页签、分类胶囊、付款账户、备注、
 /// 元信息标签，底部是自绘数字键盘 + 再记 / 保存。
 struct RecordView: View {
     @Environment(\.modelContext) private var context

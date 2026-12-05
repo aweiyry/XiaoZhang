@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 回收站（原始 APK 的 recycle_list_activity）
+/// 回收站
 /// 删除的流水先放这里，30 天内可还原，也可以一键彻底清空。
 struct RecycleBinView: View {
     @Environment(\.modelContext) private var context

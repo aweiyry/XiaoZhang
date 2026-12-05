@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - Token
 //
-// 全部数值取自小星记账 APK v4.0.8 的 colors.xml / dimens.xml / styles.xml（1dp = 1pt）。
+// 设计令牌统一收口：颜色 / 尺寸 / 样式都从这里取（1dp = 1pt）。
 // 与截图目测相比，这里的关键差别：
 //   · 页面底色是微冷的 #F8F9FF（不是中性灰），白卡浮在上面
 //   · 品牌主色 #35618E（比之前用的 #3F5C86 更沉）
@@ -66,7 +66,7 @@ enum Theme {
     static let iconBox: CGFloat = 37          // 28 + 4.5 × 2
 
     // MARK: 封面
-    /// 默认封面：小星的蓝色底图 + 铅笔笔触
+    /// 默认封面：蓝色渐变底图 + 铅笔笔触
     static let coverStops: [Gradient.Stop] = [
         .init(color: Color(hex: "#4A7BAE"), location: 0.00),
         .init(color: Color(hex: "#35618E"), location: 0.48),
@@ -305,7 +305,7 @@ enum DateText {
         return f
     }()
 
-    /// "12-04" —— 小星日期分组用的格式
+    /// "12-04" —— 日期分组用的格式
     static let shortDayFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "zh_CN")

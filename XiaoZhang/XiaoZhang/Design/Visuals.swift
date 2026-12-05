@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - 封面底纹
 //
-// 小星首页/账户页的封面是一张「蓝色天空 + 铅笔」的实拍图，我们没法打包照片，
+// 首页/账户页的封面是一张「蓝色天空 + 铅笔」的实拍图，我们没法打包照片，
 // 就用同一套色带的渐变 + 几道柔光笔触去还原那种质感。
 
 struct CoverBackdrop: View {
@@ -150,7 +150,7 @@ struct AreaTrendChart: View {
         }
     }
 
-    /// Catmull-Rom 转三次贝塞尔，得到小星那种「山峰」曲线
+    /// Catmull-Rom 转三次贝塞尔，得到「山峰」曲线
     private func linePath(_ pts: [CGPoint]) -> Path {
         var path = Path()
         guard pts.count >= 2 else { return path }
