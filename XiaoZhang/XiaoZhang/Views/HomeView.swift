@@ -449,10 +449,12 @@ struct HomeView: View {
 
                 Spacer()
 
-                let income = group.items
+                // 当天全部流水（不只首页露出的最近 12 笔），保证和月历页「当天结余」口径一致
+                let dayTxns = allTxns.filter { calendar.isDate($0.date, inSameDayAs: group.day) }
+                let income = dayTxns
                     .filter { $0.countsInStats && ($0.kind == .income || $0.kind == .refund) }
                     .reduce(0) { $0 + $1.amount }
-                let expense = group.items
+                let expense = dayTxns
                     .filter { $0.countsInStats && $0.kind == .expense }
                     .reduce(0) { $0 + $1.amount }
 
