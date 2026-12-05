@@ -18,6 +18,18 @@ SwiftUI + SwiftData · iOS 18+ · 零后端 · 零账号
 
 ---
 
+## 界面预览
+
+<div align="center">
+  <img src="docs/screen-home.png" width="180" alt="首页">
+  <img src="docs/screen-calendar.png" width="180" alt="明细月历">
+  <img src="docs/screen-accounts.png" width="180" alt="账户">
+  <img src="docs/screen-stats.png" width="180" alt="统计">
+</div>
+<p align="center"><sub>首页 · 明细月历 · 账户 · 统计（截图数据为示例，已脱敏）</sub></p>
+
+---
+
 ## 这是什么
 
 小账是一个**本地优先**的 iOS 记账 App。全部流水、账户、分类都写进本机 SwiftData 库，不联网、不注册、不上传，连同备份文件也只是落在 App 自己的「文稿」目录里。
