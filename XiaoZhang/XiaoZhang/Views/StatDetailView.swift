@@ -763,10 +763,6 @@ struct StatCategoryDetailView: View {
         return GroupData(total: total, dayBlocks: blocks)
     }
 
-    private var days: Int {
-        calendar.range(of: .day, in: .month, for: month)?.count ?? 30
-    }
-
     // MARK: - 视图
 
     var body: some View {
@@ -777,7 +773,7 @@ struct StatCategoryDetailView: View {
 
             ScrollView {
                 VStack(spacing: 10) {
-                    summaryCards(data.total)
+                    summaryCards(data.total, bookedDays: data.dayBlocks.count)
                     listHeader(data)
 
                     if data.dayBlocks.isEmpty {
@@ -867,19 +863,20 @@ struct StatCategoryDetailView: View {
 
     // MARK: - 三张汇总卡
 
-    private func summaryCards(_ total: Double) -> some View {
+    private func summaryCards(_ total: Double, bookedDays: Int) -> some View {
         HStack(spacing: 8) {
-            summaryCard("收入", value: kind == .income ? total : 0, color: Theme.income)
-            summaryCard("支出", value: kind == .expense ? total : 0, color: Theme.expense)
+            summaryCard("收入", value: kind == .income ? total : 0, color: Theme.income, bookedDays: bookedDays)
+            summaryCard("支出", value: kind == .expense ? total : 0, color: Theme.expense, bookedDays: bookedDays)
             summaryCard(
                 "结余",
                 value: (kind == .income ? total : 0) - (kind == .expense ? total : 0),
-                color: Theme.textPrimary
+                color: Theme.textPrimary,
+                bookedDays: bookedDays
             )
         }
     }
 
-    private func summaryCard(_ title: String, value: Double, color: Color) -> some View {
+    private func summaryCard(_ title: String, value: Double, color: Color, bookedDays: Int) -> some View {
         VStack(spacing: 4) {
             Text(title)
                 .font(.system(size: 11))
@@ -890,7 +887,7 @@ struct StatCategoryDetailView: View {
                 .foregroundStyle(color)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            Text("日均 \((value / Double(max(days, 1))).money)")
+            Text("日均 \((value / Double(max(bookedDays, 1))).money)")
                 .font(.system(size: 9.5))
                 .monospacedDigit()
                 .foregroundStyle(Theme.textTertiary)

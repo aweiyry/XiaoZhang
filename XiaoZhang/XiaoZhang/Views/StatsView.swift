@@ -59,6 +59,8 @@ struct StatsView: View {
         var expense = KindStats()
         var income = KindStats()
         var months: [Date] = []
+        /// 本月有记账（支出或收入）的天数，日均用它除而不是当月总天数
+        var bookedDays: Int = 0
     }
 
     private var statsData: StatsData {
@@ -75,6 +77,7 @@ struct StatsView: View {
         var incomeSeries = Array(repeating: 0.0, count: months.count)
         var data = StatsData()
         data.months = months
+        var booked: Set<Date> = []
 
         for txn in allTxns {
             guard txn.countsInStats else { continue }
@@ -83,6 +86,7 @@ struct StatsView: View {
             guard isIncome || isExpense else { continue }
 
             if monthInterval?.contains(txn.date) == true {
+                booked.insert(calendar.startOfDay(for: txn.date))
                 if isExpense {
                     data.expense.total += txn.amount
                     data.expense.count += 1
@@ -115,6 +119,7 @@ struct StatsView: View {
         data.income.slices = makeSlices(incomeBuckets, kind: .income)
         data.expense.series = expenseSeries
         data.income.series = incomeSeries
+        data.bookedDays = booked.count
         return data
     }
 
@@ -149,10 +154,10 @@ struct StatsView: View {
         return result
     }
 
-    /// 日均按当月天数算
-    private func dailyAverage(_ stats: KindStats) -> Double {
-        let days = calendar.range(of: .day, in: .month, for: month)?.count ?? 30
-        return stats.total / Double(max(days, 1))
+    /// 日均按本月「有记账的天数」算（跟月历页口径一致），不是当月总天数
+    private func dailyAverage(_ stats: KindStats, bookedDays: Int) -> Double {
+        guard bookedDays > 0 else { return 0 }
+        return stats.total / Double(bookedDays)
     }
 
     /// 截止当前月的近 6 个月
@@ -174,8 +179,8 @@ struct StatsView: View {
             ScrollView {
                 VStack(spacing: 8) {
                     compareBars(expense: data.expense.total, income: data.income.total)
-                    block(kind: .expense, stats: data.expense, months: data.months)
-                    block(kind: .income, stats: data.income, months: data.months)
+                    block(kind: .expense, stats: data.expense, months: data.months, bookedDays: data.bookedDays)
+                    block(kind: .income, stats: data.income, months: data.months, bookedDays: data.bookedDays)
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 110)
@@ -396,7 +401,7 @@ struct StatsView: View {
 
     // MARK: - 支出 / 收入 区块
 
-    private func block(kind: TxnKind, stats: KindStats, months: [Date]) -> some View {
+    private func block(kind: TxnKind, stats: KindStats, months: [Date], bookedDays: Int) -> some View {
         let isExpense = kind == .expense
         let items = stats.slices
         let totalValue = stats.total
@@ -481,7 +486,7 @@ struct StatsView: View {
                     Circle()
                         .fill(tint)
                         .frame(width: 4.5, height: 4.5)
-                    Text(summaryText(kind, stats: stats))
+                    Text(summaryText(kind, stats: stats, bookedDays: bookedDays))
                         .font(.system(size: 11.5))
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
@@ -537,8 +542,8 @@ struct StatsView: View {
         months.map { "\(calendar.component(.month, from: $0))月" }
     }
 
-    private func summaryText(_ kind: TxnKind, stats: KindStats) -> String {
-        "\(kind.title) \(stats.total.money)，日均 \(dailyAverage(stats).money)，共计\(stats.count)笔"
+    private func summaryText(_ kind: TxnKind, stats: KindStats, bookedDays: Int) -> String {
+        "\(kind.title) \(stats.total.money)，日均 \(dailyAverage(stats, bookedDays: bookedDays).money)，共计\(stats.count)笔"
     }
 
     /// DonutSlice 的 id 是 Int，用稳定哈希避免每次刷新动画抖动
