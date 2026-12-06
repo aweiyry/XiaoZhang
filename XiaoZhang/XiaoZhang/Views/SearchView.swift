@@ -228,7 +228,7 @@ struct SearchView: View {
             }
 
             ScrollView {
-                VStack(spacing: 10) {
+                LazyVStack(spacing: 10) {
                     summary(data)
 
                     if data.blocks.isEmpty {
