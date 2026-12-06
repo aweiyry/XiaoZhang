@@ -8,6 +8,8 @@ struct TxnRow: View {
     let accountText: String
 
     var showsDate: Bool = true
+    /// 只显示「几点几分」（月历页按天分组，日期已在组头，避免重复）
+    var showsTimeOnly: Bool = false
     var showsCard: Bool = true
 
     /// 多选态：左侧显示勾选圈
@@ -46,9 +48,15 @@ struct TxnRow: View {
                 }
 
                 HStack(spacing: 8) {
-                    if showsDate {
+                    if showsTimeOnly {
+                        Text(DateText.clock(txn.date))
+                            .font(.system(size: 11))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.textTertiary)
+                    } else if showsDate {
                         Text(DateText.stamp(txn.date))
                             .font(.system(size: 11))
+                            .monospacedDigit()
                             .foregroundStyle(Theme.textTertiary)
                     }
                     if !accountText.isEmpty {

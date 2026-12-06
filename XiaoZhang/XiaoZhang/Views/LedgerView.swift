@@ -232,6 +232,7 @@ struct LedgerView: View {
             category: categories.first { $0.id == txn.categoryID },
             accountText: accountText(txn),
             showsDate: false,
+            showsTimeOnly: true,
             showsCard: false,
             selecting: batch.isActive,
             selected: batch.ids.contains(txn.id)
